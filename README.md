@@ -1,4 +1,8 @@
-# Grade Next · Scratch Academy
+# Scratch Academy by GradeNext
+
+**[Try it live: scratch.gradenext.com](https://scratch.gradenext.com)**
+
+[![The project library in Scratch Academy](docs/scratch-academy.webp)](https://scratch.gradenext.com)
 
 A complete **teaching system** for running Scratch classes for ages 7–12 —
 not just a library of exercises. Everything is static HTML, CSS and vanilla
