@@ -7,7 +7,7 @@
 (function () {
   "use strict";
   var P = window.GN_PLATFORM, GN = window.GN, U = window.GNUI, h = U.h;
-  var app, filter = { cat: "", q: "", only: "all" };
+  var app, filter = { cat: "", q: "", only: "all", scope: "level" };
 
   function qs(k) { return new URLSearchParams(location.search).get(k); }
 
@@ -27,7 +27,7 @@
   function blockCard(b, unlocked) {
     var first = b.sessions[0];
     var s = first ? P.sessions[first] : null;
-    return h("div", { class: "bcard" + (unlocked ? " unlocked" : ""), style: "--bc:" + b.color }, [
+    return h("div", { class: "bcard" + (unlocked ? " unlocked" : ""), style: "--bc:" + b.color, "data-demo": b.key }, [
       h("div", { class: "bcard-top" }, [
         window.SB ? SB.chip(b.key) : h("code", { class: "bchip", style: "background:" + b.color }, [b.key]),
         unlocked ? h("span", { class: "bunlock" }, ["✓ learned"]) : null
@@ -40,14 +40,20 @@
         h("ul", {}, b.uses.map(function (u) { return h("li", {}, [u]); }))
       ]) : null,
       s ? h("a", { class: "btaught", href: "learn.html?s=" + s.id }, [
-        "Taught in L" + s.level + " S" + s.n + " · " + s.title + " →"]) : null
+        "Taught in L" + s.level + " S" + s.n + " · " + s.title + " →"])
+        : h("span", { class: "btaught bonus" }, ["🧰 Bonus palette block — try it in any project"])
     ]);
   }
 
   function toolbar() {
-    var q = h("input", { class: "c-search", type: "search", placeholder: "🔎 Search blocks (e.g. clone, score, touching)" });
+    var q = h("input", { class: "c-search", type: "search", placeholder: "🔎 Search blocks (move, say, touching)" });
     q.value = filter.q;
-    q.addEventListener("input", function () { filter.q = q.value.toLowerCase(); render(true); });
+    q.addEventListener("input", function () {
+      filter.q = q.value.toLowerCase();
+      // tutors search across both levels; students stay inside their own
+      filter.scope = (filter.q && GN.isTutor()) ? "all" : "level";
+      render(true);
+    });
 
     var cats = h("select", { class: "gn-select", onchange: function () { filter.cat = cats.value; render(true); } },
       [h("option", { value: "" }, ["All categories"])].concat(
@@ -68,6 +74,7 @@
   }
 
   function render(keep) {
+    if (!GN.isTutor()) GN.ensureLearner();   // progress must always be tracked
     var y = window.scrollY;
     app.innerHTML = "";
     app.appendChild(U.header("blocklab"));
@@ -77,8 +84,9 @@
 
     main.appendChild(h("section", { class: "c-hero" }, [
       h("h1", {}, ["🧪 Block Lab"]),
-      h("p", {}, ["Every one of the " + P.meta.blockCount + " Scratch blocks taught across the course — what it does, an example you can copy, and the mistake to avoid. " +
-                  (GN.active() ? GN.active().name + " has unlocked " + nUn + " so far." : "Add a student to track which blocks you've learned.")])
+      h("p", {}, ["Every Scratch block with a moving example. " +
+                  (GN.isTutor() && GN.active() ? GN.active().name + " has unlocked " + nUn + " so far."
+                                               : "You have unlocked " + nUn + " so far.")])
     ]));
     main.appendChild(toolbar());
 
@@ -90,6 +98,10 @@
       var list = Object.keys(P.blocks).filter(function (k) {
         var b = P.blocks[k];
         if (b.category !== cat) return false;
+        // blocks taught in sessions stay level-scoped; bonus palette blocks
+        // (no session) belong to both levels
+        if (filter.scope === "level" && b.sessions.length && !b.sessions.some(function (sid) {
+          return P.sessions[sid] && P.sessions[sid].level === GN.level(); })) return false;
         if (filter.only === "unlocked" && !un[k]) return false;
         if (filter.only === "locked" && un[k]) return false;
         if (filter.q && (k + " " + b.what + " " + b.example).toLowerCase().indexOf(filter.q) < 0) return false;
@@ -116,6 +128,8 @@
   function boot() {
     app = document.getElementById("app");
     if (!P || !P.blocks) { app.innerHTML = '<div style="padding:40px;text-align:center">Block data failed to load.</div>'; return; }
+    var q0 = qs("q");
+    if (q0) { filter.q = q0.toLowerCase(); filter.scope = GN.isTutor() ? "all" : "level"; }
     var s = qs("strand");
     // the curriculum uses strand names; map the ones that match a block category
     if (s && P.blockCategories[s]) filter.cat = s;

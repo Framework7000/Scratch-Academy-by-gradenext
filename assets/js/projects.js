@@ -8,12 +8,15 @@
   "use strict";
   var R = window.GN_RPI || { paths: [], projects: {} };
   var GN = window.GN, U = window.GNUI;
+  /* which curriculum level uses each project (from the spine) */
+  var LEVEL_OF = {};
+  (function () {
+    var P = window.GN_PLATFORM;
+    if (P && P.projectLevels) LEVEL_OF = P.projectLevels;
+  })();
+  function projLevel(slug) { return LEVEL_OF[slug] || 2; }
   var app;
   var DONE_KEY = "gn_rpi_done";
-
-  function getIco(name) {
-    return window.GNIcons ? window.GNIcons.get(name) : "";
-  }
 
   /* tiny hyperscript */
   function h(tag, attrs, kids) {
@@ -32,9 +35,9 @@
     r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b));
     return "#" + (0x1000000 + r * 0x10000 + g * 0x100 + b).toString(16).slice(1);
   }
-  function thumb(color, big) {
+  function thumb(emoji, color, big) {
     return h("div", { class: "thumb" + (big ? " big" : ""), style: "background:linear-gradient(135deg," + color + "," + shade(color, -22) + ")" },
-      [h("span", { class: "thumb-emoji", html: getIco("rocket") })]);
+      [h("span", { class: "thumb-emoji" }, [emoji])]);
   }
   function diffBar(n) {
     var wrap = h("div", { class: "levelbar" });
@@ -45,7 +48,7 @@
     animation: "#38bdf8", game: "#34d399", puzzle: "#f59e0b", quiz: "#fbbf24",
     chatbot: "#a78bfa", music: "#fb923c", art: "#f472b6", sandbox: "#22d3ee", tool: "#94a3b8"
   };
-  function projColor(p) { return CAT_COLOR[p.category] || "#6F3F87"; }
+  function projColor(p) { return CAT_COLOR[p.category] || "#4c97ff"; }
 
   /* progress in localStorage: { slug: highestStepReached } */
   function loadDone() { try { return JSON.parse(localStorage.getItem(DONE_KEY)) || {}; } catch (e) { return {}; } }
@@ -56,54 +59,74 @@
     return Math.round((d / p.stepCount) * 100);
   }
 
-  /* ---------------- header ---------------- */
-  function header() {
-    return h("header", { class: "c-head" }, [
-      h("a", { class: "c-brand", href: "#/", role: "button" }, [
-        h("div", { class: "gn-logo-box" }, [
-          h("span", { class: "gn-logo-grade" }, ["Grade"]),
-          h("span", { class: "gn-logo-next" }, ["Next"])
-        ]),
-        h("span", { class: "gn-logo-tag" }, ["Real Project Library"])
-      ]),
-      h("nav", { class: "c-nav" }, [
-        h("a", { class: "c-navbtn", href: "index.html" }, [h("span", { html: getIco("home") }), h("span", {}, ["Dashboard"])]),
-        h("a", { class: "c-navbtn", href: "curriculum.html" }, [h("span", { html: getIco("book") }), h("span", {}, ["Curriculum"])]),
-        h("a", { class: "c-navbtn active", href: "projects.html" }, [h("span", { html: getIco("rocket") }), h("span", {}, ["Projects"])]),
-        h("a", { class: "c-navbtn", href: "report.html" }, [h("span", { html: getIco("chart") }), h("span", {}, ["Reports"])])
-      ])
-    ]);
-  }
-
   /* ---------------- library home ---------------- */
   function viewHome() {
     var wrap = h("div", { class: "view" });
     var total = Object.keys(R.projects).length;
     var steps = Object.keys(R.projects).reduce(function (a, k) { return a + R.projects[k].stepCount; }, 0);
     wrap.appendChild(h("section", { class: "c-hero rpi-hero" }, [
-      h("div", { class: "rpi-hero-badge" }, ["Ready-made · real projects"]),
-      h("h1", {}, ["The Real Project Library"]),
-      h("p", {}, [total + " complete, professionally-made Scratch projects — " + steps +
-        " guided steps in all. Every project shows the real finished game you're building, then walks you through it step by step. Pick a path and start creating!"]),
+      h("div", { class: "rpi-hero-badge" }, ["★ Ready-made · real projects"]),
+      h("h1", {}, ["🚀 The Real Project Library"]),
+      h("p", {}, [total + " real projects · " + steps + " guided steps"]),
       h("p", { class: "rpi-hero-src" }, ["Imported from the ",
         h("a", { href: "https://projects.raspberrypi.org", target: "_blank", rel: "noopener" }, ["Raspberry Pi Foundation / Code Club"]),
         " open curriculum · CC BY-SA 4.0"])
     ]));
 
+    var LV = GN.level();
+    wrap.appendChild(h("div", { class: "lv-note" }, [
+      h("span", { class: "lv-chip l" + LV }, ["LEVEL " + LV]),
+      h("span", {}, ["The projects used in Level " + LV + " sessions. Change level with the switch in the header."])
+    ]));
+    bossBuilds(wrap, LV);
     R.paths.forEach(function (path) {
+      var slugs = path.projects.filter(function (slug) {
+        return R.projects[slug] && projLevel(slug) === LV;
+      });
+      if (!slugs.length) return;
       var sec = h("section", { class: "rpi-path" });
       sec.appendChild(h("div", { class: "rpi-path-head" }, [
-        h("span", { class: "rpi-path-emoji", style: "background:" + path.color + "22;color:" + shade(path.color, -40), html: getIco("rocket") }),
+        h("span", { class: "rpi-path-emoji", style: "background:" + path.color + "22;color:" + shade(path.color, -40) }, [path.emoji]),
         h("div", {}, [h("h2", {}, [path.title]), h("p", {}, [path.blurb])])
       ]));
       var row = h("div", { class: "rpi-row" });
-      path.projects.forEach(function (slug) {
-        var p = R.projects[slug]; if (p) row.appendChild(projCard(p));
-      });
+      slugs.forEach(function (slug) { row.appendChild(projCard(R.projects[slug])); });
       sec.appendChild(row);
       wrap.appendChild(sec);
     });
+    quickGames(wrap, LV);
     return wrap;
+  }
+
+  /* the hardest builds first: full games with goals that the site checks */
+  function bossBuilds(wrap, LV) {
+    var P0 = window.GN_PLATFORM;
+    var list = Object.keys(P0.sessions).map(function (id) { return P0.sessions[id]; }).filter(function (x) { return x.boss && x.id.slice(1, 2) === String(LV); }).reverse();
+    if (!list.length) return;
+    var row = h("div", { class: "rpi-row qg-row" });
+    list.forEach(function (x) {
+      row.appendChild(h("a", { class: "bt-card boss", href: x.boss.href }, [U.cover(x.boss), h("span", { class: "bt-k" }, ["Session " + x.id.replace(/^L\dS/, "")]), h("b", {}, [x.boss.title])]));
+    });
+    wrap.appendChild(h("section", { class: "rpi-path" }, [
+      h("div", { class: "rpi-path-head" }, [h("span", { class: "rpi-path-emoji" }, ["🏆"]), h("div", {}, [h("h2", {}, ["Boss Builds"]), h("p", {}, ["Full games. Build them, then press Check my game."])])]), row]));
+  }
+
+  /* the original mini games, open for extra practice */
+  function quickGames(wrap, LV) {
+    var P = window.GN_PLATFORM, C = window.GN_COURSE;
+    if (!C || !P.practice) return;
+    var ids = Object.keys(C.exercises).filter(function (id) { return /E[12]$/.test(id) && P.practice[id] === LV; });
+    if (!ids.length) return;
+    var row = h("div", { class: "rpi-row qg-row" });
+    ids.forEach(function (id) {
+      var m = /^S(\d+)E(\d)$/.exec(id), n = (m[1] - 1) * 3 + (m[2] - 1), e = C.exercises[id];
+      row.appendChild(h("a", { class: "bt-card", href: "exercise.html?ex=" + id }, [
+        h("span", { class: "cov", style: "background-image:url(assets/library/exercises.webp);background-size:1000% 900%;background-position:" + n % 10 / 9 * 100 + "% " + Math.floor(n / 10) / 8 * 100 + "%" }),
+        h("b", {}, [e.title.replace(/^Home Task\s*[—-]\s*/, "")])
+      ]));
+    });
+    wrap.appendChild(h("section", { class: "rpi-path" }, [
+      h("div", { class: "rpi-path-head" }, [h("span", { class: "rpi-path-emoji" }, ["🎮"]), h("div", {}, [h("h2", {}, ["Quick Games"]), h("p", {}, ["Small extra builds for practice."])])]), row]));
   }
 
   function projCard(p) {
@@ -112,28 +135,30 @@
     var media;
     if (p.heroImage) {
       media = h("div", { class: "pc-hero" }, [
-        h("img", { src: p.heroImage, alt: p.title, loading: "lazy" })
+        h("img", { src: p.heroImage, alt: p.title, loading: "lazy" }),
+        h("span", { class: "pc-emoji" }, [p.emoji])
       ]);
     } else {
       media = h("div", { class: "pc-hero pc-hero-plain", style: "background:linear-gradient(135deg," + color + "," + shade(color, -22) + ")" },
-        [h("span", { class: "pc-emoji big", html: getIco("rocket") })]);
+        [h("span", { class: "pc-emoji big" }, [p.emoji])]);
     }
     return h("a", { class: "pc", href: "#/p/" + p.slug }, [
       media,
       h("div", { class: "pc-body" }, [
         h("div", { class: "pc-top" }, [
           h("span", { class: "type-badge cat-" + p.category }, [p.category]),
-          h("span", { class: "pc-steps" }, [p.stepCount + " steps"])
+          h("span", { class: "lv-chip l" + projLevel(p.slug) }, ["L" + projLevel(p.slug)]),
+          h("span", { class: "pc-steps" }, ["🧩 " + p.stepCount + " steps"])
         ]),
         h("h3", {}, [p.title]),
         h("p", { class: "pc-desc" }, [p.description || p.intro || ""]),
         h("div", { class: "pc-foot" }, [
           h("div", { class: "pc-diff" }, [diffBar(p.difficulty), h("span", {}, [p.difficultyLabel])]),
-          h("span", { class: "tag-chip" }, [p.concept])
+          h("span", { class: "tag-chip" }, ["⭐ " + p.concept])
         ]),
         pct > 0 ? h("div", { class: "pc-prog" }, [
           h("div", { class: "bar" }, [h("div", { class: "bar-fill", style: "width:" + pct + "%;background:" + color })]),
-          h("span", {}, [pct >= 100 ? "Completed" : pct + "% done"])
+          h("span", {}, [pct >= 100 ? "✓ Completed" : pct + "% done"])
         ]) : null
       ])
     ]);
@@ -160,17 +185,17 @@
 
     // title band
     wrap.appendChild(h("div", { class: "rpi-title", style: "--pc:" + color }, [
-      thumb(color, true),
+      thumb(p.emoji, color, true),
       h("div", { class: "rpi-title-txt" }, [
         h("h1", {}, [p.title]),
         h("p", { class: "rpi-sub" }, [p.intro || p.description || ""]),
         h("div", { class: "rpi-tags" }, [
           h("span", { class: "type-badge cat-" + p.category }, [p.category]),
-          h("span", { class: "tag-chip" }, [p.concept]),
+          h("span", { class: "tag-chip" }, ["⭐ " + p.concept]),
           h("span", { class: "pc-diff mini" }, [diffBar(p.difficulty), h("span", {}, [p.difficultyLabel])])
         ])
       ]),
-      h("a", { class: "btn primary big rpi-title-cta", href: p.openUrl, target: "_blank", rel: "noopener" }, ["Open in Scratch →"])
+      h("a", { class: "btn primary big rpi-title-cta", href: p.openUrl }, ["✏️ Open in Scratch →"])
     ]));
 
     // layout: main (steps) + sidebar (desired output + tools)
@@ -179,18 +204,13 @@
     /* --- sidebar --- */
     var side = h("aside", { class: "rpi-side" });
     // Desired Output
-    var doCard = h("div", { class: "rpi-card" }, [
-      h("div", { class: "rpi-card-h", style: "display:flex;align-items:center;gap:6px" }, [
-        h("span", { html: getIco("target") }),
-        h("span", {}, ["Desired Output"])
-      ])
-    ]);
+    var doCard = h("div", { class: "rpi-card" }, [h("div", { class: "rpi-card-h" }, ["🎯 Desired Output"])]);
     if (p.embedUrl) {
       doCard.appendChild(h("div", { class: "rpi-embed" }, [
         h("iframe", { src: p.embedUrl, title: p.title + " — finished project", allowtransparency: "true", frameborder: "0", scrolling: "no", allowfullscreen: "true" })
       ]));
-      doCard.appendChild(h("p", { class: "rpi-note" }, ["Click the green flag above to play the finished project — this is what you'll build."]));
-      doCard.appendChild(h("a", { class: "btn ghost block", href: p.projectUrl, target: "_blank", rel: "noopener" }, ["Open finished project"]));
+      doCard.appendChild(h("p", { class: "rpi-note" }, ["▶ Click the green flag above to play the finished project — this is what you'll build."]));
+      doCard.appendChild(h("a", { class: "btn ghost block", href: p.projectUrl, target: "_blank", rel: "noopener" }, ["↗ Open finished project"]));
     } else if (p.heroImage) {
       doCard.appendChild(h("img", { class: "rpi-embed-img", src: p.heroImage, alt: p.title }));
       doCard.appendChild(h("p", { class: "rpi-note" }, ["This is the kind of result you'll create. Follow the steps to build your own version."]));
@@ -199,32 +219,27 @@
 
     // Build it — students get a starter or a blank editor, NEVER the solution.
     var tutor = GN.isTutor();
-    var openLabel = "Open the starter in Scratch →";
+    var sMode = p.studentMode || "blank";
+    var openLabel = "✏️ Open the starter in Scratch →";
     var openNote = "Opens with every sprite and the backdrop already placed — and no code at all. "
                  + "Build the code yourself by following the steps.";
     var buildKids = [
-      h("div", { class: "rpi-card-h", style: "display:flex;align-items:center;gap:6px" }, [
-        h("span", { html: getIco("code") }),
-        h("span", {}, ["Build it in Scratch"])
-      ]),
-      h("a", { class: "btn primary block big", href: p.studentOpen || p.editorUrl, target: "_blank", rel: "noopener" }, [openLabel]),
+      h("div", { class: "rpi-card-h" }, ["🛠 Build it in Scratch"]),
+      h("a", { class: "btn primary block big", href: p.studentOpen || p.editorUrl }, [openLabel]),
       h("p", { class: "rpi-note" }, [openNote])
     ];
     if (tutor && p.tutorOpen) {
       buildKids.push(h("div", { class: "tutor-only" }, [
-        h("div", { class: "tutor-only-h", style: "display:flex;align-items:center;gap:4px" }, [
-          h("span", { html: getIco("shield") }),
-          h("span", {}, ["Tutor only"])
-        ]),
-        h("a", { class: "btn ghost block", href: p.tutorOpen, target: "_blank", rel: "noopener" }, ["Open the finished code (solution)"]),
+        h("div", { class: "tutor-only-h" }, ["👩‍🏫 Tutor only"]),
+        h("a", { class: "btn ghost block", href: p.tutorOpen, target: "_blank", rel: "noopener" }, ["🔍 Open the finished code (solution)"]),
         h("p", { class: "rpi-note" }, ["The working project, so you can see how it is built and guide the student. Do not share this screen with them."])
       ]));
     }
-    buildKids.push(h("a", { class: "btn ghost block", href: "https://scratch.mit.edu/projects/editor/?tutorial=getStarted", target: "_blank", rel: "noopener" }, ["New to Scratch? Watch the intro"]));
+    buildKids.push(h("a", { class: "btn ghost block", href: "https://scratch.mit.edu/projects/editor/?tutorial=getStarted", target: "_blank", rel: "noopener" }, ["🎬 New to Scratch? Watch the intro"]));
     side.appendChild(h("div", { class: "rpi-card rpi-buildcard" }, buildKids));
 
     // Step list
-    var stepsCard = h("div", { class: "rpi-card" }, [h("div", { class: "rpi-card-h" }, ["Steps"])]);
+    var stepsCard = h("div", { class: "rpi-card" }, [h("div", { class: "rpi-card-h" }, ["📋 Steps"])]);
     var list = h("ol", { class: "rpi-steplist" });
     p.steps.forEach(function (s) {
       list.appendChild(h("li", { class: (s.n === step ? "active" : "") + (s.n < step ? " seen" : "") }, [
@@ -250,7 +265,7 @@
       h("div", { class: "bar" }, [h("div", { class: "bar-fill", style: "width:" + pct + "%;background:" + color })])
     ]));
     var body = h("div", { class: "rpi-step" });
-    body.innerHTML = cur.html;
+    body.innerHTML = cur.html.replace(/src="(https:\/\/raw)/g, 'data-src="$1');
     upgradeStep(body);
     main.appendChild(body);
 
@@ -259,7 +274,7 @@
       step > 1 ? h("a", { class: "btn ghost", href: "#/p/" + slug + "/" + (step - 1) }, ["← Previous"]) : h("span", {}),
       h("span", { class: "rpi-stepnav-mid" }, [cur.title]),
       step < p.stepCount ? h("a", { class: "btn primary", href: "#/p/" + slug + "/" + (step + 1) }, ["Next step →"])
-        : h("a", { class: "btn complete is-done", href: "#/" }, ["Finished — back to library"])
+        : h("a", { class: "btn complete is-done", href: "#/" }, ["✓ Finished — back to library"])
     ]);
     main.appendChild(nav);
 
@@ -300,7 +315,7 @@
     var hs = (location.hash || "").replace(/^#\/?/, "");
     var parts = hs.split("/").filter(Boolean);
     app.innerHTML = "";
-    app.appendChild(U && U.header ? U.header("projects") : header());
+    app.appendChild(U.header("projects"));
     var main = h("main", { class: "c-main" });
     if (U && U.modeBanner) main.appendChild(U.modeBanner());
     if (parts[0] === "p" && parts[1]) main.appendChild(viewProject(parts[1]));

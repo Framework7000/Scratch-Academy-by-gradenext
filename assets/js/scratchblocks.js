@@ -20,7 +20,7 @@
     Motion:    "#4c97ff", Looks:   "#9966ff", Sound:     "#cf63cf",
     Events:    "#ffbf00", Control: "#ffab19", Sensing:   "#5cb1d6",
     Operators: "#59c059", Variables: "#ff8c1a", MyBlocks: "#ff6680",
-    Pen:       "#0fbd8c", Music:   "#d65cd6", Unknown:  "#7d8aa3"
+    Pen:       "#0fbd8c", Music:   "#d65cd6", Voice: "#0fbd8c", Unknown:  "#7d8aa3"
   };
 
   /* Ordered most-specific first — "set x to" is Motion, "set size to" is
@@ -29,6 +29,7 @@
     [/^when .*clone/i, "Control"],
     [/^when/i, "Events"],
     [/^(broadcast)/i, "Events"],
+    [/^go (to )?\[?(front|back|forward|backward)/i, "Looks"],
     [/^(forever|repeat|if |else|end$|wait |stop |create clone|delete this clone)/i, "Control"],
 
     [/^set (x|y) to/i, "Motion"],
@@ -39,7 +40,7 @@
     [/^change \[?(ghost|color|colour|brightness)/i, "Looks"],
     [/^(say|think|switch costume|next costume|switch backdrop|next backdrop|show$|hide$|clear graphic)/i, "Looks"],
 
-    [/^set tempo/i, "Music"], [/^(play drum|play note|rest for)/i, "Music"],
+    [/^(speak |speak$|set voice|set language)/i, "Voice"], [/^set tempo/i, "Music"], [/^(play drum|play note|rest for)/i, "Music"],
     [/^change volume/i, "Sound"],
     [/^(play sound|start sound|stop all sounds)/i, "Sound"],
 
@@ -50,6 +51,19 @@
     [/^(touching|key |distance to|mouse )/i, "Sensing"],
 
     [/^define/i, "MyBlocks"],
+
+    [/^(x position|y position|direction)$/i, "Motion"],
+    [/^(size|costume name|costume number|backdrop number|backdrop name)$/i, "Looks"],
+    [/^(volume$|set volume|clear sound effects)/i, "Sound"],
+    [/^(set|change) \[?pitch/i, "Sound"],
+    [/^(loudness|username|days since 2000|mouse down)/i, "Sensing"],
+    [/^(current \[?|set drag mode)/i, "Sensing"],
+    [/^\[.+\] of \(/i, "Sensing"],
+    [/^(letter |length of \()/i, "Operators"],
+    [/^\(.*\) *(contains|mod\b|[+\-*\/<>=])/i, "Operators"],
+    [/^(show list|hide list|item #)/i, "Variables"],
+    [/^(stamp$|change pen size)/i, "Pen"],
+    [/^(change tempo|tempo$)/i, "Music"],
 
     [/^(set|change) /i, "Variables"],
     [/^(show variable|hide variable|add |delete |insert |replace )/i, "Variables"],

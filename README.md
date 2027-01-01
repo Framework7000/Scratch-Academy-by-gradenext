@@ -16,12 +16,14 @@ host (or GitHub Pages) and it runs.
 | | |
 |---|---|
 | **100 sessions** | 2 levels × 50, each a full 60-minute lesson plan |
-| **Learn → Practice → Apply** | every session: study the blocks, pass a Recall Test, then build |
-| **104 blocks** | every Scratch block explained with an example and the gotcha |
-| **490 MCQ questions** | 10 per topic, shuffled each attempt, with teaching explanations |
+| **Learn → Practice → Apply** | every session: study the blocks, pass a Recall Test, then a warm-up, a build and a boss build |
+| **146 blocks** | every Scratch block with a moving example, a Listen button and real sound |
+| **Scratch editor** | the full editor inside the site (`studio.html`), with steps, goals and "Check my game" |
+| **Voice** | recorded American voice for lessons, and a built-in voice for the speak blocks (no outside service) |
+| **1400 questions** | 14 per session, 10 in each Recall Test, with explanations |
 | **49 concepts** | every Scratch block family, from first block to clones, lists and physics |
 | **28 guided projects** | real Raspberry Pi / Code Club projects (CC BY-SA 4.0), 227 steps |
-| **90 exercises** | generated game exercises with sprites pre-loaded and no solution code |
+| **300 builds** | a warm-up, a build and a boss build for every session, checked automatically |
 | **Assessment** | 3-level rubric per session, tutor notes, skills mastery map |
 | **Parent reports** | printable report card and certificates |
 
@@ -39,7 +41,7 @@ progress is tracked for each one:
 3. **Apply** — the real build: a guided project or an exercise, opened
    directly in Scratch with the sprites already loaded.
 
-The **Block Lab** shows all 104 blocks by category, which session teaches each
+The **Block Lab** shows all 146 blocks by category, which session teaches each
 one, and which the student has already unlocked.
 
 ### The part that matters
@@ -65,7 +67,9 @@ tutoring business work is the **delivery system**, so every session ships with:
 | `quiz.html?s=L1S24` | **Recall Test** — 10 MCQs, instant feedback, pass to unlock |
 | `lesson.html?s=L1S24` | The lesson plan — **Tutor Mode** and **Student Mode** |
 | `projects.html` | The Real Project Library (28 imported guided projects) |
-| `exercise.html?ex=S1E1` | Exercise launcher — opens Scratch with the sprites loaded |
+| `exercise.html?ex=L1S1E` | The build page: story, steps and the editor button |
+| `studio.html` | The Scratch editor in the page |
+| `puzzles.html`, `flashcards.html` | Code puzzles and cards |
 | `report.html` | Parent progress report, certificates, export/import |
 | `blocklab.html` | Every Scratch block by category, with unlock tracking |
 | `index-classic.html` | The original written curriculum (kept for reference) |
@@ -81,6 +85,16 @@ offline and needs no server. Use **Reports → Export backup** to move a student
 between devices or to keep an off-line record.
 
 ## Rebuilding the content
+
+The 100 sessions live in `tools/course/sessions` and the boss builds in `tools/course/boss`:
+
+```bash
+node tools/course/build.mjs            # sessions -> the site
+python3 tools/course/check.py --all    # plays every warm-up and build
+python3 tools/course/boss.py L1S01     # plays a boss build
+```
+
+The older generators:
 
 ```bash
 python3 tools/import_rpi.py      # re-import the CC BY-SA project library

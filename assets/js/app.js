@@ -132,29 +132,26 @@
   function renderHeader() {
     if (EMBED) return null;
     var route = parseHash();
-    function navBtn(label, hash, active, iconName) {
+    function navBtn(label, hash, active) {
       return h("button", {
         class: "nav-btn" + (active ? " active" : ""),
         onclick: function () { location.hash = hash; }
-      }, [
-        iconName && window.GNIcons ? h("span", { html: window.GNIcons.get(iconName) }) : null,
-        h("span", {}, [label])
-      ]);
+      }, [label]);
     }
     return h("header", { class: "site-head" }, [
       h("div", { class: "brand", onclick: function () { location.hash = "#/"; }, role: "button", tabindex: "0" }, [
-        h("div", { class: "gn-logo-box" }, [
-          h("span", { class: "gn-logo-grade" }, ["Grade"]),
-          h("span", { class: "gn-logo-next" }, ["Next"])
-        ]),
-        h("span", { class: "gn-logo-tag" }, ["Scratch Academy"])
+        h("span", { class: "brand-mark" }, ["🐱"]),
+        h("div", {}, [
+          h("div", { class: "brand-name" }, ["Grade Next"]),
+          h("div", { class: "brand-sub" }, ["Scratch Coding Academy"])
+        ])
       ]),
       h("nav", { class: "site-nav" }, [
-        navBtn("Home", "#/", route.view === "home", "home"),
-        navBtn("Level 1", "#/level/1", route.view === "level" && route.level === 1, "book"),
-        navBtn("Level 2", "#/level/2", route.view === "level" && route.level === 2, "layers"),
-        navBtn("Block Lab", "#/lab", route.view === "lab", "code"),
-        navBtn("Teacher Guide", "#/teacher", route.view === "teacher", "tutor")
+        navBtn("Home", "#/", route.view === "home"),
+        navBtn("🚀 Level 1", "#/level/1", route.view === "level" && route.level === 1),
+        navBtn("🏗️ Level 2", "#/level/2", route.view === "level" && route.level === 2),
+        navBtn("🧪 Block Lab", "#/lab", route.view === "lab"),
+        navBtn("🍎 Teacher Guide", "#/teacher", route.view === "teacher")
       ]),
       h("div", { class: "head-progress", title: "Your overall progress" }, [
         progressRing(overallPercent())
@@ -175,13 +172,13 @@
   function viewHome() {
     var wrap = h("div", { class: "view home" });
     wrap.appendChild(h("section", { class: "hero" }, [
-      h("h1", {}, ["Learn to code by building games"]),
+      h("h1", {}, ["Learn to code by building games 🎮"]),
       h("p", { class: "hero-sub" }, [
         "A topic-by-topic Scratch journey for ages 7–12. Two levels, 100 hands-on sessions, and real games inspired by Minecraft, Roblox, Flappy Bird and more — so every concept sticks."
       ]),
       h("div", { class: "hero-cta" }, [
         h("button", { class: "btn primary", onclick: function () { location.hash = "#/level/1"; } }, ["Start Level 1 →"]),
-        h("button", { class: "btn ghost", onclick: function () { location.hash = "#/lab"; } }, ["Try the Block Lab"])
+        h("button", { class: "btn ghost", onclick: function () { location.hash = "#/lab"; } }, ["🧪 Try the Block Lab"])
       ])
     ]));
 
@@ -191,7 +188,7 @@
       var pct = levelPercent(lv);
       cards.appendChild(h("div", { class: "level-card", style: "--accent:" + lv.color }, [
         h("div", { class: "lc-top" }, [
-          h("span", { class: "lc-emoji", html: window.GNIcons ? window.GNIcons.get(lv.level === 1 ? "book" : "layers") : "" }),
+          h("span", { class: "lc-emoji" }, [lv.emoji]),
           h("div", {}, [
             h("div", { class: "lc-eyebrow" }, ["Level " + lv.level]),
             h("h3", {}, [lv.codename])
@@ -216,14 +213,11 @@
     // block lab + teacher strip
     wrap.appendChild(h("div", { class: "home-strip" }, [
       h("div", { class: "strip-card", onclick: function () { location.hash = "#/lab"; } }, [
-        h("span", { class: "sc-emoji", html: window.GNIcons ? window.GNIcons.get("code") : "" }),
+        h("span", { class: "sc-emoji" }, ["🧪"]),
         h("div", {}, [h("h4", {}, ["Block Lab"]), h("p", {}, ["A tap-to-code playground. Practise sequence, turning and loops offline — no dragging, no reading barrier."])])
       ]),
       h("div", { class: "strip-card", onclick: function () { location.hash = "#/teacher"; } }, [
-        h("span", { class: "sc-emoji", html: window.GNIcons ? window.GNIcons.get("tutor") : "" }),
-        h("div", {}, [h("h4", {}, ["Teacher Guide"]), h("p", {}, ["Session shape, the block colour key, the assessment rubric, and how to embed this in your platform."])])
-      ])
-    ]));
+        h("span", { class: "sc-emoji" }, ["🍎"]),
         h("div", {}, [h("h4", {}, ["Teacher Guide"]), h("p", {}, ["Session shape, the block colour key, the assessment rubric, and how to embed this in your platform."])])
       ])
     ]));

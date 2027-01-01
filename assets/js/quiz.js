@@ -7,13 +7,40 @@
 (function () {
   "use strict";
   var P = window.GN_PLATFORM, GN = window.GN, U = window.GNUI, h = U.h;
-  var app, S, quiz;   // quiz = {qs:[], i, answers:[], done}
-
-  function getIco(name) {
-    return window.GNIcons ? window.GNIcons.get(name) : "";
-  }
+  var app, S, quiz;   // quiz = {qs:[], i, answers:[], done, practice}
+  var REVIEW = false; // mixed-review mode: questions from every learned topic
 
   function qs_(k) { return new URLSearchParams(location.search).get(k); }
+
+  /* tiny WebAudio feedback sounds — no files, and silent on old browsers */
+  var AC = null;
+  function ping(kind) {
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === "suspended") AC.resume();
+      var t0 = AC.currentTime;
+      var notes = kind === "right" ? [[660, 0, 0.09], [988, 0.09, 0.14]]
+                : kind === "wrong" ? [[196, 0, 0.22]]
+                : [[523, 0, 0.13], [659, 0.13, 0.13], [784, 0.26, 0.13], [1047, 0.39, 0.3]];
+      notes.forEach(function (n) {
+        var o = AC.createOscillator(), g = AC.createGain();
+        o.type = kind === "wrong" ? "triangle" : "sine";
+        o.frequency.value = n[0];
+        g.gain.setValueAtTime(0.0001, t0 + n[1]);
+        g.gain.exponentialRampToValueAtTime(0.12, t0 + n[1] + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+        o.connect(g); g.connect(AC.destination);
+        o.start(t0 + n[1]); o.stop(t0 + n[1] + n[2] + 0.05);
+      });
+    } catch (e) {}
+  }
+
+  function answer(i) {
+    var q = quiz.qs[quiz.i];
+    quiz.answers[quiz.i] = i;
+    ping(i === q.correct ? "right" : "wrong");
+    render();
+  }
 
   function shuffle(a) {
     a = a.slice();
@@ -26,48 +53,49 @@
 
   /* Build an attempt: pick N questions for this concept, shuffle the
      questions AND each question's options (tracking the new correct index). */
-  function newAttempt() {
-    var pool = (P.questions[S.conceptKey] || []).slice();
-    var picked = shuffle(pool).slice(0, Math.min(P.meta.quizLength, pool.length));
-    var qs = picked.map(function (q) {
-      var idx = q.options.map(function (_, i) { return i; });
-      var order = shuffle(idx);
-      return {
-        id: q.id, stem: q.stem, why: q.why,
-        options: order.map(function (i) { return q.options[i]; }),
-        correct: order.indexOf(q.correct)
-      };
+  function reviewPool() {
+    var prog = GN.progress(), keys = {};
+    Object.keys(prog).forEach(function (sid) {
+      var r = prog[sid], sess = P.sessions[sid];
+      if (sess && (r.learned || r.status === "done")) keys[sess.conceptKey] = 1;
     });
-    return { qs: qs, i: 0, answers: [], done: false };
+    var pool = [];
+    Object.keys(keys).forEach(function (k) {
+      (P.questions[k] || []).forEach(function (q) { pool.push(q); });
+    });
+    return pool;
   }
 
-  function journey(active) {
-    var st = GN.stages(S.id);
-    var steps = [
-      { key: "learn", n: 1, label: "Learn", iconName: "book", href: "learn.html?s=" + S.id, done: st.learn },
-      { key: "quiz",  n: 2, label: "Recall Test", iconName: "brain", href: "quiz.html?s=" + S.id, done: st.quiz },
-      { key: "apply", n: 3, label: "Build it", iconName: "code", href: S.content ? S.content.href : "#", done: st.apply }
-    ];
-    return h("div", { class: "journey" }, steps.map(function (s, i) {
-      return h("a", { class: "jstep" + (s.key === active ? " on" : "") + (s.done ? " done" : ""), href: s.href }, [
-        h("span", { class: "jn" }, [s.done ? "✓" : String(s.n)]),
-        h("span", { class: "jlabel", style: "display:inline-flex;align-items:center;gap:4px" }, [
-          h("span", { html: getIco(s.iconName) }),
-          h("span", {}, [s.label])
-        ]),
-        i < 2 ? h("span", { class: "jarrow" }, ["→"]) : null
-      ]);
-    }));
+  function reshape(picked) {
+    return picked.map(function (q) {
+      var idx = q.options.map(function (_, i) { return i; });
+      var order = shuffle(idx);
+      return { id: q.id, stem: q.stem, why: q.why, code: q.code, l: q.l,
+               options: order.map(function (i) { return q.options[i]; }),
+               correct: order.indexOf(q.correct) };
+    });
   }
+
+  function newAttempt() {
+    var pool = REVIEW ? reviewPool() : (P.questions[S.conceptKey] || []).slice();
+    var n = Math.min(P.meta.quizLength, pool.length), picked;
+    if (!REVIEW && pool.length > n && pool[0].l) { // two warm-up, four think, four tough, in that order
+      var by = [1, 2, 3].map(function (l) { return shuffle(pool.filter(function (q) { return q.l === l; })); });
+      picked = by[0].slice(0, 2).concat(by[1].slice(0, 4), by[2].slice(0, 4));
+    } else picked = shuffle(pool).slice(0, n);
+    return { qs: reshape(picked), i: 0, answers: [], done: false };
+  }
+
+  function journey(active) { return REVIEW ? h("span", {}) : U.journey(S, active); }
 
   function head() {
     return h("div", { class: "lp-head", style: "--sc:" + S.strandColor }, [
       h("div", { class: "lp-crumbs" }, [
-        h("a", { href: "curriculum.html" }, ["← Curriculum"]),
-        h("span", {}, [" / Level " + S.level + " · Session " + S.n + " / Recall Test"])
+        h("a", { href: REVIEW ? "index.html" : "curriculum.html" }, [REVIEW ? "← Dashboard" : "← Curriculum"]),
+        h("span", {}, [REVIEW ? " / Mixed Review" : (" / Level " + S.level + " · Session " + S.n + " / Recall Test")])
       ]),
       h("div", { class: "lp-titlerow" }, [
-        h("div", {}, [h("h1", {}, ["Recall Test — " + S.title]),
+        h("div", {}, [h("h1", {}, ["🧠 Recall Test — " + S.title]),
           h("div", { class: "lp-tags" }, [
             h("span", { class: "strand-chip", style: "background:" + S.strandColor + "22;color:" + U.shade(S.strandColor, -50) }, [S.concept]),
             h("span", { class: "pill" }, [quiz.qs.length + " questions"]),
@@ -96,7 +124,11 @@
       }))
     ]));
 
-    var card = h("section", { class: "quiz-card" }, [h("h2", { class: "quiz-stem" }, [q.stem])]);
+    var card = h("section", { class: "quiz-card" }, [
+      q.l ? h("div", { class: "q-lv l" + q.l }, [["Warm-up", "Think", "Tough"][q.l - 1]]) : null,
+      h("h2", { class: "quiz-stem" }, [q.stem]),
+      q.code ? h("div", { class: "q-code", "data-blocks": q.code }) : null
+    ]);
     var opts = h("div", { class: "quiz-opts" });
     q.options.forEach(function (opt, i) {
       var cls = "qopt";
@@ -106,7 +138,7 @@
         else cls += " dim";
       }
       opts.appendChild(h("button", { class: cls, disabled: answered || null,
-        onclick: function () { if (!answered) { quiz.answers[quiz.i] = i; render(); } } }, [
+        onclick: function () { if (!answered) answer(i); } }, [
         h("span", { class: "qletter" }, ["ABCD"[i]]),
         h("span", { class: "qtext" }, [opt]),
         answered && i === q.correct ? h("span", { class: "qmark" }, ["✓"]) : null,
@@ -137,20 +169,24 @@
   }
 
   function finish() {
-    GN.saveQuiz(S.id, score(), quiz.qs.length, P.meta.quizPass);
+    var sc = score();
+    if (!REVIEW && !quiz.practice) GN.saveQuiz(S.id, sc, quiz.qs.length, P.meta.quizPass);
+    var passed = REVIEW ? (sc / quiz.qs.length >= 0.7) : sc >= P.meta.quizPass;
+    if (passed) { ping("pass"); if (U.confetti) U.confetti(); }
   }
 
   /* ---------------- result view ---------------- */
   function resultView() {
     var sc = score(), total = quiz.qs.length, pct = Math.round((sc / total) * 100);
-    var passed = sc >= P.meta.quizPass;
+    var passed = (REVIEW || quiz.practice) ? pct >= 70 : sc >= P.meta.quizPass;
     var st = GN.stages(S.id);
+    var wrongQs = quiz.qs.filter(function (q, i) { return quiz.answers[i] !== q.correct; });
 
     var wrap = h("div", { class: "quiz-wrap" });
     wrap.appendChild(h("section", { class: "quiz-result " + (passed ? "pass" : "fail") }, [
-      h("div", { class: "qr-emoji", html: getIco(passed ? "award" : "target") }),
+      h("div", { class: "qr-emoji" }, [passed ? (pct === 100 ? "🏆" : "🎉") : "💪"]),
       h("h2", {}, [passed ? (pct === 100 ? "Perfect score!" : "You passed!") : "Nearly there"]),
-      U.ring(pct, passed ? "var(--good)" : "var(--gn-gold)", "score"),
+      U.ring(pct, passed ? "#2fae66" : "#e9930b", "score"),
       h("p", { class: "qr-score" }, [sc + " out of " + total + " correct"]),
       h("p", { class: "qr-msg" }, [passed
         ? "You've shown you understand this. Time to build it for real."
@@ -158,16 +194,20 @@
       st.attempts > 1 ? h("p", { class: "qr-best" }, ["Best score so far: " + st.quizBest + "/" + st.quizTotal + " over " + st.attempts + " attempts"]) : null,
       h("div", { class: "quiz-actions" }, [
         passed && S.content
-          ? h("a", { class: "btn primary big", href: S.content.href, onclick: function () { GN.markApplied(S.id); } }, ["Build it now →"])
-          : h("button", { class: "btn primary big", onclick: function () { quiz = newAttempt(); render(); } }, ["Try again"]),
-        passed ? h("button", { class: "btn ghost", onclick: function () { quiz = newAttempt(); render(); } }, ["Retake"]) : null,
-        h("a", { class: "btn ghost", href: "learn.html?s=" + S.id }, ["Back to Learn"])
+          ? h("a", { class: "btn primary big", href: S.content.href }, ["🛠 Build it now →"])
+          : h("button", { class: "btn primary big", onclick: function () { quiz = newAttempt(); render(); } }, ["↻ Try again"]),
+        passed ? h("button", { class: "btn ghost", onclick: function () { quiz = newAttempt(); render(); } }, ["↻ Retake"]) : null,
+        wrongQs.length ? h("button", { class: "btn ghost", onclick: function () {
+          quiz = { qs: reshape(wrongQs), i: 0, answers: [], done: false, practice: true }; render();
+        } }, ["🎯 Practice my mistakes (" + wrongQs.length + ")"]) : null,
+        REVIEW ? h("a", { class: "btn ghost", href: "index.html" }, ["🏠 Dashboard"])
+               : h("a", { class: "btn ghost", href: "learn.html?s=" + S.id }, ["📖 Back to Learn"])
       ])
     ]));
 
     /* review every question */
     var rev = h("section", { class: "lp-card" }, [
-      h("h3", { class: "lp-h" }, [h("span", { class: "lp-ico", html: getIco("book") }), "Review your answers"])
+      h("h3", { class: "lp-h" }, [h("span", { class: "lp-ico" }, ["📋"]), "Review your answers"])
     ]);
     quiz.qs.forEach(function (q, i) {
       var given = quiz.answers[i], right = given === q.correct;
@@ -197,14 +237,48 @@
 
   function boot() {
     app = document.getElementById("app");
+    if (GN && GN.ensureLearner && !GN.isTutor()) GN.ensureLearner();
+    REVIEW = qs_("mode") === "review";
+    if (REVIEW) {
+      S = { id: "REVIEW", level: GN.level(), n: "★", title: "Mixed Review",
+            concept: "Everything you have learned so far", strand: "Review",
+            strandColor: "#703D84", conceptKey: "__review", content: null };
+      if (!reviewPool().length) {
+        app.innerHTML = '<div style="padding:40px;text-align:center">Learn a few sessions first, then come back for a Mixed Review. <a href="curriculum.html">Curriculum</a></div>';
+        return;
+      }
+      quiz = newAttempt();
+      document.addEventListener("keydown", quizKeys);
+      render();
+      return;
+    }
     S = P && P.sessions ? P.sessions[qs_("s")] : null;
     if (!S) { app.innerHTML = '<div style="padding:40px;text-align:center">Session not found. <a href="curriculum.html">Back to curriculum</a></div>'; return; }
+    if (!GN.isTutor() && S.level !== GN.level()) { app.innerHTML = U.lockedHTML(S.level, GN.level()); return; }
     if (!(P.questions[S.conceptKey] || []).length) {
       app.innerHTML = '<div style="padding:40px;text-align:center">No questions for this topic yet. <a href="learn.html?s=' + S.id + '">Back to Learn</a></div>';
       return;
     }
     quiz = newAttempt();
+    document.addEventListener("keydown", quizKeys);
     render();
+  }
+
+  /* keyboard play: 1–4 answer, Enter continues */
+  function quizKeys(e) {
+    if (!quiz || document.querySelector(".cmdk")) return;
+    var tag = (document.activeElement || {}).tagName || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (!quiz.done) {
+      var given = quiz.answers[quiz.i] !== undefined;
+      if (!given && /^[1-4]$/.test(e.key)) {
+        var i = parseInt(e.key, 10) - 1;
+        if (i < quiz.qs[quiz.i].options.length) { answer(i); e.preventDefault(); }
+      } else if (given && (e.key === "Enter" || e.key === " ")) {
+        var btn = document.querySelector(".quiz-actions .btn.primary");
+        if (btn) { btn.click(); e.preventDefault(); }
+      }
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
