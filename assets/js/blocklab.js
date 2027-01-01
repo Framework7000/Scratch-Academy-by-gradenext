@@ -161,15 +161,15 @@
     root.className = "bl-root";
     root.innerHTML = [
       '<div class="bl-head">',
-      '  <h2>Block Lab <span class="bl-sub">tap-to-code playground</span></h2>',
+      '  <h2>🧪 Block Lab <span class="bl-sub">tap-to-code playground</span></h2>',
       '  <p class="bl-intro">Practise the big ideas — sequence, turning, loops, debugging — before you open real Scratch. Tap a coloured block to add it. Tap a block in your program to move, copy or delete it.</p>',
       '</div>',
       '<div class="bl-levels" role="tablist" aria-label="Challenges"></div>',
       '<div class="bl-mission">',
       '  <div class="bl-mission-text"><strong class="bl-mtitle"></strong> <span class="bl-idea"></span><br><span class="bl-mbody"></span></div>',
       '  <div class="bl-mission-btns">',
-      '    <button class="bl-btn bl-read" title="Read the mission aloud">Read</button>',
-      '    <button class="bl-btn bl-hint" title="Show a hint">Hint</button>',
+      '    <button class="bl-btn bl-read" title="Read the mission aloud">🔊 Read</button>',
+      '    <button class="bl-btn bl-hint" title="Show a hint">💡 Hint</button>',
       '  </div>',
       '</div>',
       '<div class="bl-main">',
@@ -177,11 +177,11 @@
       '    <canvas class="bl-stage" width="480" height="360" aria-label="Game stage"></canvas>',
       '    <div class="bl-status"></div>',
       '    <div class="bl-controls">',
-      '      <button class="bl-btn bl-go">GO</button>',
-      '      <button class="bl-btn bl-stop" disabled>Stop</button>',
-      '      <button class="bl-btn bl-reset">Reset Pip</button>',
+      '      <button class="bl-btn bl-go">▶ GO</button>',
+      '      <button class="bl-btn bl-stop" disabled>■ Stop</button>',
+      '      <button class="bl-btn bl-reset">↺ Reset Pip</button>',
       '      <button class="bl-btn bl-speed"></button>',
-      '      <button class="bl-btn bl-clear">Clear</button>',
+      '      <button class="bl-btn bl-clear">🗑 Clear</button>',
       '    </div>',
       '  </div>',
       '  <div class="bl-code">',
@@ -243,11 +243,9 @@
     LEVELS.forEach(function (lv, i) {
       var b = document.createElement("button");
       b.className = "bl-lvtab" + (i === self.levelIndex ? " on" : "");
-      var stars = best[i] ? " (" + best[i] + "★)" : "";
-      b.innerHTML = (lv.sandbox ? "Sandbox: " : (i + 1) + ". ") + escapeHtml(lv.title) +
+      var stars = best[i] ? " " + "★".repeat(best[i]) : "";
+      b.innerHTML = (lv.sandbox ? "🎨 " : (i + 1) + ". ") + escapeHtml(lv.title) +
         '<span class="bl-lvstars">' + stars + "</span>";
-      b.addEventListener("click", function () { self.loadLevel(i); });
-      self.el.levels.appendChild(b);
       b.addEventListener("click", function () { self.loadLevel(i); });
       self.el.levels.appendChild(b);
     });
@@ -743,22 +741,17 @@
   // ---------------------------------------------------------------------
   BL.readAloud = function () {
     var lv = LEVELS[this.levelIndex];
-    var text = lv.title + ". " + lv.mission;
-    if ("speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(text);
-        u.rate = 0.95;
-        window.speechSynthesis.speak(u);
-        this.setStatus("🔊 Reading the mission…", "");
-      } catch (e) { this.setStatus(text, ""); }
-    } else {
-      this.setStatus(text, "");
-    }
+    var text0 = lv.title, text1 = lv.mission;
+    var self = this;
+    import("../app/ui.js").then(function (v) {   // the recorded voice of the academy
+      v.unlock(); self.setStatus("Reading the mission…", ""); v.say(text0, text1);
+    }).catch(function () { self.setStatus(lv.mission, ""); });
   };
 
   BL.showHint = function () {
-    this.setStatus("💡 " + LEVELS[this.levelIndex].hint, "warn");
+    var hint = LEVELS[this.levelIndex].hint;
+    this.setStatus("💡 " + hint, "warn");
+    import("../app/ui.js").then(function (v) { v.unlock(); v.say(hint); }).catch(function () {});
   };
 
   function escapeHtml(s) {

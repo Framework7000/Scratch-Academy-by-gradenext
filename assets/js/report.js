@@ -8,10 +8,6 @@
   var P = window.GN_PLATFORM, GN = window.GN, U = window.GNUI, h = U.h;
   var app;
 
-  function getIco(name) {
-    return window.GNIcons ? window.GNIcons.get(name) : "";
-  }
-
   function fmt(d) {
     if (!d) return "";
     try { return new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
@@ -29,7 +25,7 @@
     var l1 = GN.levelStats(P, 1, stu.id), l2 = GN.levelStats(P, 2, stu.id);
     return h("section", { class: "rep-summary" }, [
       h("div", { class: "rep-rings" }, [
-        U.ring(st.pct, "var(--gn-purple)", "overall"),
+        U.ring(st.pct, "#4c97ff", "overall"),
         U.ring(l1.pct, "#34d399", "level 1"),
         U.ring(l2.pct, "#818cf8", "level 2")
       ]),
@@ -73,7 +69,7 @@
         h("td", {}, [h("b", {}, ["L" + d.s.level + "S" + d.s.n]), " " + d.s.title]),
         h("td", {}, [d.s.concept]),
         h("td", {}, [d.r.rubric ? h("span", { class: "rub-pill " + d.r.rubric }, [d.r.rubric]) : "—"]),
-        h("td", { class: "rep-notes" }, [d.r.notes || ""])
+        GN.isTutor() ? h("td", { class: "rep-notes" }, [d.r.notes || ""]) : null
       ]);
     });
     return h("section", { class: "panel" }, [
@@ -81,7 +77,8 @@
       h("div", { class: "rep-tablewrap" }, [
         h("table", { class: "rep-table" }, [
           h("thead", {}, [h("tr", {}, [h("th", {}, ["Date"]), h("th", {}, ["Session"]),
-            h("th", {}, ["Concept"]), h("th", {}, ["Level"]), h("th", {}, ["Tutor notes"])])]),
+            h("th", {}, ["Concept"]), h("th", {}, ["Level"]),
+            GN.isTutor() ? h("th", {}, ["Tutor notes"]) : null])]),
           h("tbody", {}, rows)
         ])
       ])
@@ -98,20 +95,24 @@
       return h("section", { class: "panel" }, [
         h("h2", { class: "panel-h" }, ["Certificate"]),
         h("p", { class: "panel-sub" }, ["A certificate unlocks when a level is fully completed — " +
-          (next.total - next.done) + " sessions to go."])
+          (next.total - next.done) + " sessions to go."]),
+        GN.isTutor() ? h("a", { class: "btn ghost no-print", href: "certificate.html?lv=" + (l1.pct < 100 ? 1 : 2) },
+          ["👀 Preview the certificate (sample)"]) : null
       ]);
     }
     return h("section", { class: "panel" }, [
       h("h2", { class: "panel-h" }, ["Certificates earned"]),
       h("div", {}, earned.map(function (e) {
         return h("div", { class: "cert", style: "--cc:" + e.color }, [
-          h("div", { class: "cert-seal", html: getIco("award") }),
+          h("div", { class: "cert-seal" }, ["🏆"]),
           h("div", { class: "cert-body" }, [
             h("div", { class: "cert-kicker" }, ["Certificate of completion"]),
             h("h3", {}, [stu.name]),
             h("p", {}, ["has successfully completed ", h("b", {}, [e.name]),
-                        " of the GradeNext Scratch Academy."]),
-            h("div", { class: "cert-foot" }, ["GradeNext · " + fmt(new Date().toISOString())])
+                        " of Scratch Academy by GradeNext."]),
+            h("div", { class: "cert-foot" }, ["GradeNext · " + fmt(new Date().toISOString())]),
+            h("a", { class: "btn primary no-print", href: "certificate.html?lv=" + e.lv },
+              ["🎓 Open the printable certificate"])
           ])
         ]);
       }))
@@ -119,6 +120,13 @@
   }
 
   function dataTools() {
+    if (!GN.isTutor()) {
+      return h("section", { class: "panel no-print" }, [
+        h("h2", { class: "panel-h" }, ["Save your report"]),
+        h("p", { class: "panel-sub" }, ["Print this page or save it as a PDF to show your family."]),
+        h("button", { class: "btn primary", onclick: function () { window.print(); } }, ["🖨 Print / save as PDF"])
+      ]);
+    }
     return h("section", { class: "panel no-print" }, [
       h("h2", { class: "panel-h" }, ["Records"]),
       h("p", { class: "panel-sub" }, ["Progress is stored in this browser. Export a backup to move a student to another device or to keep an off-line record."]),
@@ -129,55 +137,65 @@
           a.href = URL.createObjectURL(blob);
           a.download = "gradenext-progress-" + new Date().toISOString().slice(0, 10) + ".json";
           a.click();
-        } }, [
-          h("span", { html: getIco("download") }),
-          h("span", {}, ["Export backup"])
-        ]),
+        } }, ["⬇ Export backup"]),
         (function () {
           var inp = h("input", { type: "file", accept: "application/json", style: "display:none",
             onchange: function () {
               var f = inp.files[0]; if (!f) return;
               var fr = new FileReader();
               fr.onload = function () {
-                try { var n = GN.importAll(fr.result); alert("Imported " + n + " student(s)."); location.reload(); }
-                catch (e) { alert("Could not import: " + e.message); }
+                try { var n = GN.importAll(fr.result); U.tell("Imported", n + " student(s) added.").then(function () { location.reload(); }); }
+                catch (e) { U.tell("Could not import", e.message); }
               };
               fr.readAsText(f);
             } });
-          var btn = h("button", { class: "btn ghost", onclick: function () { inp.click(); } }, [
-            h("span", { html: getIco("rocket") }),
-            h("span", {}, ["Import backup"])
-          ]);
+          var btn = h("button", { class: "btn ghost", onclick: function () { inp.click(); } }, ["⬆ Import backup"]);
           return h("span", {}, [btn, inp]);
         })(),
-        h("button", { class: "btn primary", onclick: function () { window.print(); } }, [
-          h("span", { html: getIco("edit") }),
-          h("span", {}, ["Print / save as PDF"])
-        ])
+        h("button", { class: "btn primary", onclick: function () { window.print(); } }, ["🖨 Print / save as PDF"]),
+        h("a", { class: "btn ghost", target: "_blank", rel: "noopener",
+          href: "https://wa.me/?text=" + shareText() }, ["💬 Share on WhatsApp"]),
+        h("a", { class: "btn ghost",
+          href: "mailto:?subject=" + encodeURIComponent("Scratch progress update") + "&body=" + shareText() }, ["✉️ Email to parent"])
       ])
     ]);
+  }
+
+  /* a parent-friendly progress summary for WhatsApp / email */
+  function shareText() {
+    var stu = GN.active(); if (!stu) return "";
+    var st = GN.stats(P, stu.id), stk = GN.streak(stu.id);
+    var l1 = GN.levelStats(P, 1, stu.id), l2 = GN.levelStats(P, 2, stu.id);
+    var badges = GN.achievements(P, stu.id).filter(function (b) { return b.earned; });
+    var txt = "🎓 " + stu.name + " — Scratch Academy by GradeNext progress\n" +
+      "Sessions completed: " + st.done + " of " + st.total + "\n" +
+      "Level 1: " + l1.pct + "% · Level 2: " + l2.pct + "%\n" +
+      "Skills mastered: " + st.rubric.mastered + " · Learning streak: " + stk.current + " days\n" +
+      "Achievements: " + (badges.length ? badges.map(function (b) { return b.emoji + " " + b.name; }).join(", ") : "coming soon!");
+    return encodeURIComponent(txt);
   }
 
   function render() {
     app.innerHTML = "";
     app.appendChild(U.header("report"));
     var main = h("main", { class: "c-main" });
-    var stu = GN.active();
+    var stu = GN.isTutor() ? GN.active() : GN.ensureLearner();
 
     if (!stu) {
       main.appendChild(h("section", { class: "c-hero" }, [h("h1", {}, ["Progress reports"])]));
       main.appendChild(U.emptyState("Add a student to start building report cards.",
-        "Add student", function () { U.addStudentFlow(); }));
+        "＋ Add student", function () { U.addStudentFlow(); }));
     } else {
       main.appendChild(h("section", { class: "rep-head" }, [
         h("div", {}, [
-          h("div", { class: "rep-kicker" }, ["Progress report"]),
-          h("h1", {}, [stu.name]),
-          h("p", {}, ["GradeNext Scratch Academy · started " + fmt(stu.createdAt)])
+          h("div", { class: "rep-kicker" }, [GN.isTutor() ? "Progress report" : "My progress"]),
+          h("h1", {}, [GN.isTutor() ? stu.name : "Your Scratch journey"]),
+          h("p", {}, ["Scratch Academy by GradeNext · started " + fmt(stu.createdAt)])
         ]),
-        h("div", { class: "rep-logo", html: getIco("chart") })
+        h("div", { class: "rep-logo" }, [U.logoEl()])
       ]));
       main.appendChild(summary(stu));
+      main.appendChild(U.badgesPanel(P));
       main.appendChild(masteryTable(stu));
       main.appendChild(certificate(stu));
       main.appendChild(journal(stu));
